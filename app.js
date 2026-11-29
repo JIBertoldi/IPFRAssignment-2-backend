@@ -11,10 +11,20 @@ app.use(bodyParser.json());
 
 // CORS
 
+// CORS
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*'); // allow all domains
-  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+
+  res.setHeader(
+    'Access-Control-Allow-Methods',
+    'GET, PUT, POST, DELETE, OPTIONS'
+  );
+
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
 
   next();
 });
@@ -121,15 +131,6 @@ app.get('/users', async (req, res) => {
   }
 });
 
-// 404
-app.use((req, res, next) => {
-  if (req.method === 'OPTIONS') {
-    return next();
-  }
-  res.status(404).json({ message: '404 - Not Found' });
-});
-
-app.listen(3000);
 
 
 //Eliminar usuario
@@ -137,8 +138,8 @@ app.delete('/user/:userId', async (req, res) => {
   const { userId } = req.params;
 
   try {
-    const fileContent = await fs.readFile('./data/users.json', 'utf8');
-    let users = JSON.parse(fileContent);
+    const usersContent = await fs.readFile('./data/users.json', 'utf8');
+    const users = JSON.parse(usersContent);
 
     const userIndex = users.findIndex((user) => user.id === userId);
 
@@ -148,11 +149,43 @@ app.delete('/user/:userId', async (req, res) => {
 
     users.splice(userIndex, 1);
 
-    await fs.writeFile('./data/users.json', JSON.stringify(users, null, 2));
+    await fs.writeFile(
+      './data/users.json',
+      JSON.stringify(users, null, 2)
+    );
+    const userPlacesContent = await fs.readFile(
+      './data/user-places.json',
+      'utf8'
+    );
 
-    res.status(200).json({ message: 'User deleted!' });
+    const userPlaces = JSON.parse(userPlacesContent);
+
+    delete userPlaces[userId];
+
+    await fs.writeFile(
+      './data/user-places.json',
+      JSON.stringify(userPlaces, null, 2)
+    );
+
+    res.status(200).json({ message: 'User and user places deleted!' });
+
   } catch (error) {
     console.error('Unable to delete user:', error);
     res.status(500).json({ message: 'Unable to delete user.' });
   }
 });
+
+
+
+
+// 404
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS') {
+    return next();
+  }
+  res.status(404).json({ message: '404 - Not Found' });
+});
+
+
+
+app.listen(3000);
