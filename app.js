@@ -57,37 +57,34 @@ const derivePasswordHash = (password, salt) =>
   });
 
 app.post('/user', async (req, res) => {
-  const { name, password } = req.body;
+  const { name } = req.body;
 
-  if (
-    typeof name !== 'string' ||
-    typeof password !== 'string' ||
-    !name.trim() ||
-    !password
-  ) {
-    return res.status(400).json({ message: 'Name and password are required!' });
+  if (typeof name !== 'string' || !name.trim()) {
+    return res.status(400).json({ message: 'Name is required!' });
   }
 
   const normalizedName = name.trim();
 
   try {
-    const fileContent = await fs.readFile('./data/users.json');
+    const fileContent = await fs.readFile('./data/users.json', 'utf8');
     const users = JSON.parse(fileContent);
 
     if (users.some((existingUser) => existingUser.name === normalizedName)) {
       return res.status(409).json({ message: 'Name already exists!' });
     }
 
-    const passwordSalt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = (await derivePasswordHash(password, passwordSalt)).toString('hex');
+    const newUser = {
+      id: crypto.randomUUID(),
+      name: normalizedName
+    };
 
-    users.push({ name: normalizedName, passwordHash, passwordSalt });
+    users.push(newUser);
 
-    await fs.writeFile('./data/users.json', JSON.stringify(users));
+    await fs.writeFile('./data/users.json', JSON.stringify(users, null, 2));
 
     res.status(201).json({
       message: 'User created!',
-      user: { name: normalizedName }
+      user: newUser
     });
   } catch (error) {
     console.error('User registration failed:', error);
@@ -95,50 +92,19 @@ app.post('/user', async (req, res) => {
   }
 });
 
-app.post('/login', async (req, res) => {
-  const { name, password } = req.body;
 
-  if (
-    typeof name !== 'string' ||
-    typeof password !== 'string' ||
-    !name.trim() ||
-    !password
-  ) {
-    return res.status(400).json({ message: 'Name and password are required!' });
-  }
 
+app.get('/users', async (req, res) => {
   try {
     const fileContent = await fs.readFile('./data/users.json');
     const users = JSON.parse(fileContent);
-    const user = users.find(
-      (existingUser) => existingUser.name === name.trim()
-    );
 
-    if (!user) {
-      return res.status(401).json({ message: 'Invalid email or password!' });
-    }
-
-    const passwordHash = await derivePasswordHash(password, user.passwordSalt);
-    const storedPasswordHash = Buffer.from(user.passwordHash, 'hex');
-
-    if (
-      passwordHash.length !== storedPasswordHash.length ||
-      !crypto.timingSafeEqual(passwordHash, storedPasswordHash)
-    ) {
-      return res.status(401).json({ message: 'Invalid email or password!' });
-    }
-
-    res.status(200).json({
-      message: 'Login successful!',
-      user: { name: user.name }
-    });
+    res.status(200).json({ users });
   } catch (error) {
-    console.error('Login failed:', error);
-    res.status(500).json({ message: 'Unable to process login.' });
+    console.error('Unable to fetch users:', error);
+    res.status(500).json({ message: 'Unable to fetch users.' });
   }
 });
-
-
 
 // 404
 app.use((req, res, next) => {
