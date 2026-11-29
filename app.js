@@ -27,35 +27,51 @@ app.get('/places', async (req, res) => {
   res.status(200).json({ places: placesData });
 });
 
-app.get('/user-places', async (req, res) => {
-  const fileContent = await fs.readFile('./data/user-places.json');
+app.put('/user-places/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { places } = req.body;
 
-  const places = JSON.parse(fileContent);
+    if (!Array.isArray(places)) {
+      return res.status(400).json({ message: 'Places must be an array.' });
+    }
 
-  res.status(200).json({ places });
+    const fileContent = await fs.readFile('./data/user-places.json', 'utf8');
+    const userPlaces = JSON.parse(fileContent);
+
+    userPlaces[userId] = places;
+
+    await fs.writeFile(
+      './data/user-places.json',
+      JSON.stringify(userPlaces, null, 2)
+    );
+
+    res.status(200).json({ message: 'User places updated!' });
+  } catch (error) {
+    console.error('Unable to update user places:', error);
+    res.status(500).json({ message: 'Unable to update user places.' });
+  }
 });
 
-app.put('/user-places', async (req, res) => {
-  const places = req.body.places;
+app.get('/user-places/:userId', async (req, res) => {
+  try {
+    const { userId } = req.params;
 
-  await fs.writeFile('./data/user-places.json', JSON.stringify(places));
+    const fileContent = await fs.readFile('./data/user-places.json', 'utf8');
+    const userPlaces = JSON.parse(fileContent);
 
-  res.status(200).json({ message: 'User places updated!' });
+    res.status(200).json({
+      places: userPlaces[userId] ?? []
+    });
+  } catch (error) {
+    console.error('Unable to fetch user places:', error);
+    res.status(500).json({ message: 'Unable to fetch user places.' });
+  }
 });
 
 // users
 
-const derivePasswordHash = (password, salt) =>
-  new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, (error, derivedKey) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve(derivedKey);
-      }
-    });
-  });
-
+// Registro de usuario
 app.post('/user', async (req, res) => {
   const { name } = req.body;
 
@@ -92,8 +108,7 @@ app.post('/user', async (req, res) => {
   }
 });
 
-
-
+//Lista de usuarios
 app.get('/users', async (req, res) => {
   try {
     const fileContent = await fs.readFile('./data/users.json');
@@ -115,3 +130,29 @@ app.use((req, res, next) => {
 });
 
 app.listen(3000);
+
+
+//Eliminar usuario
+app.delete('/user/:userId', async (req, res) => {
+  const { userId } = req.params;
+
+  try {
+    const fileContent = await fs.readFile('./data/users.json', 'utf8');
+    let users = JSON.parse(fileContent);
+
+    const userIndex = users.findIndex((user) => user.id === userId);
+
+    if (userIndex === -1) {
+      return res.status(404).json({ message: 'User not found!' });
+    }
+
+    users.splice(userIndex, 1);
+
+    await fs.writeFile('./data/users.json', JSON.stringify(users, null, 2));
+
+    res.status(200).json({ message: 'User deleted!' });
+  } catch (error) {
+    console.error('Unable to delete user:', error);
+    res.status(500).json({ message: 'Unable to delete user.' });
+  }
+});
